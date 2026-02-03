@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NEBULA_V20.1_INTEGRATED</title>
+
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@700&family=Geist:wght@700;900&display=swap" rel="stylesheet">
+
+    <style>
+        :root { --bg:#e5e7eb; --panel:#fff; --border:#000; --accent:#2563eb; }
+        body { background:var(--bg); color:#000; font-family:'Geist',sans-serif; margin: 0; padding: 0; }
+        .mono { font-family:'Geist Mono', monospace; }
+        .depth-panel { background:var(--panel); border:4px solid var(--border); box-shadow:8px 8px 0 #000; }
+        
+        /* TACTICAL BUTTONS */
+        .sci-toggle { height:50px; border:3px solid #000; font-weight:900; text-transform:uppercase; background:#fff; cursor:pointer; box-shadow:4px 4px 0 #000; transition: all 0.1s; }
+        .sci-toggle.active { background:#000 !important; color:#fff !important; box-shadow:none; }
+        
+        .range-btn { padding:8px 16px; border:3px solid #000; font-weight:900; background: #fff; color: #000; box-shadow: 4px 4px 0 #000; transition: all 0.1s; text-transform: uppercase; font-size: 11px; }
+        .range-btn.selected { background:#000 !important; color:#fff !important; box-shadow:none !important; }
+
+        /* CALENDAR */
+        .cal-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:3px; background:#000; border-top: 3px solid #000; }
+        .cal-cell { background:#fff; min-height:100px; padding:10px; cursor:pointer; display:flex; flex-direction:column; transition: all 0.1s; }
+        .cal-cell:hover { background: #dbeafe !important; }
+        .cal-cell.selected { background:#bfdbfe; border:4px solid var(--accent); z-index: 10; }
+        
+        .nav-btn { font-weight: 900; text-transform: uppercase; font-size: 12px; padding: 10px 20px; border-bottom: 4px solid transparent; transition: all 0.2s; }
+        .nav-btn.active { border-bottom: 4px solid #000; background: rgba(0,0,0,0.05); }
+        .secure-input { background: #fff; border: 4px solid #000; padding: 12px; font-weight: 900; outline: none; text-transform: uppercase; text-align: center; }
+    </style>
+</head>
+
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect, useRef, useMemo } = React;
+
+const App = () => {
+    // --- IDENTITY & VIEW STATE ---
+    const [profile, setProfile] = useState(() => JSON.parse(localStorage.getItem("nebula_profile")));
+    const [isAuth, setIsAuth] = useState(false);
+    const [view, setView] = useState('DASHBOARD');
+    const [loginName, setLoginName] = useState('');
+    const [loginPass, setLoginPass] = useState('');
+    const [newHabit, setNewHabit] = useState({ label: '', col: '#000000' });
+
+    // --- DATA STATE ---
+    const [habits, setHabits] = useState(() => {
+        const saved = localStorage.getItem("nebula_habits");
+        return saved ? JSON.parse(saved) : [
+            { id: "wake", label: "WAKE", col: "#eab308" },
+            { id: "supp", label: "SUPP", col: "#16a34a" },
+            { id: "gym",  label: "GYM",  col: "#2563eb" },
+            { id: "read", label: "READ", col: "#9333ea" },
+            { id: "nf",   label: "NF",   col: "#dc2626" }
+        ];
+    });
+
+    const [logs, setLogs] = useState(() => JSON.parse(localStorage.getItem("nebula_v20_logs")) || {});
+    const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split("T")[0]);
+    const [range, setRange] = useState(30);
+    const [offset, setOffset] = useState(0);
+
+    useEffect(() => { localStorage.setItem("nebula_habits", JSON.stringify(habits)); }, [habits]);
+    useEffect(() => { localStorage.setItem("nebula_v20_logs", JSON.stringify(logs)); }, [logs]);
+
+    // --- LOGIC ---
+    const setupProfile = () => {
+        if(!loginName || !loginPass) return alert("FIELDS REQUIRED");
+        const newProfile = { name: loginName.toUpperCase(), pass: loginPass };
+        localStorage.setItem("nebula_profile", JSON.stringify(newProfile));
+        setProfile(newProfile);
+        setIsAuth(true);
+    };
+
+    const handleLogin = () => {
+        if (profile && loginPass === profile.pass) {
+            setIsAuth(true);
+            setLoginPass('');
+        } else {
+            alert("ACCESS DENIED");
+        }
+    };
+
+    const addHabit = () => {
+        if(!newHabit.label) return;
+        const id = newHabit.label.toLowerCase().replace(/\s/g, '_');
+        setHabits([...habits, { id, label: newHabit.label.toUpperCase(), col: newHabit.col }]);
+        setNewHabit({ label: '', col: '#000000' });
+    };
+
+    const exportData = () => {
+        const dataStr = JSON.stringify({ habits, logs }, null, 2);
+        const blob = new Blob([dataStr], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `${profile.name}_NEBULA_DATA.json`;
+        link.click();
+    };
+
+    const importData = (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (evt) => {
+            const data = JSON.parse(evt.target.result);
+            if(data.habits) setHabits(data.habits);
+            if(data.logs) setLogs(data.logs);
+            alert("SYSTEM RESTORE COMPLETE");
+        };
+        reader.readAsText(file);
+    };
+
+    // --- DASHBOARD ---
+    const Dashboard = () => {
+        const mainChartRef = useRef(null);
+        const microChartsRef = useRef({});
+
+        useEffect(() => {
+            const days = Array.from({ length: range }, (_, i) => {
+                const d = new Date(); d.setDate(d.getDate() - (range - 1 - i));
+                return d.toISOString().split("T")[0];
+            });
+
+            const mainCtx = document.getElementById("mainChart");
+            if (mainCtx) {
+                if (mainChartRef.current) mainChartRef.current.destroy();
+                mainChartRef.current = new Chart(mainCtx, {
+                    type: "line",
+                    data: {
+                        labels: days,
+                        datasets: [{
+                            data: days.map(d => {
+                                const l = logs[d] || {};
+                                const activeCount = habits.filter(h => l[h.id]).length;
+                                return (activeCount / habits.length) * 100 || 0;
+                            }),
+                            borderColor:"#000", borderWidth:5, tension:0.2, pointRadius: 0, fill: false
+                        }]
+                    },
+                    options: {
+                        responsive:true, maintainAspectRatio:false,
+                        interaction: { mode: 'index', intersect: false },
+                        plugins:{ legend: false },
+                        scales:{ y:{ min:0, max:115, ticks:{ color:'#000', font:{weight:'900'}}}, x:{ ticks:{ color:'#000', font:{weight:'900'}, callback: (v,i) => range <= 7 ? days[i].slice(5) : days[i].slice(8) }}}
+                    }
+                });
+            }
+
+            habits.forEach(h => {
+                const ctx = document.getElementById(`chart-${h.id}`);
+                if (!ctx) return;
+                if (microChartsRef.current[h.id]) microChartsRef.current[h.id].destroy();
+                microChartsRef.current[h.id] = new Chart(ctx, {
+                    type:"line",
+                    data:{ labels:days, datasets:[{ data: days.map(d => logs[d]?.[h.id] ? 1 : 0), borderColor:h.col, borderWidth:4, tension:0.3, pointRadius: 0, fill: true, backgroundColor: h.col + '22' }] },
+                    options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend: false, tooltip: { enabled: false } }, scales:{ x:{display:false}, y:{display:false, min: -0.1, max: 1.2} } }
+                });
+            });
+        }, [logs, range, habits]);
+
+        return (
+            <div className="space-y-10">
+                <div className="depth-panel p-8 h-80">
+                    <div className="text-xs font-black uppercase mb-4 tracking-[0.3em] flex justify-between items-center">
+                        <span className="bg-black text-white px-2">MASTER_EFFICIENCY</span>
+                        <div className="flex gap-4">
+                            {[7,30,90,365].map(r=>(
+                                <button key={r} onClick={()=>setRange(r)} className={`range-btn ${range===r?'selected':''}`}>{r}D</button>
+                            ))}
+                        </div>
+                    </div>
+                    <div className="h-60"><canvas id="mainChart"></canvas></div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-5 gap-6">
+                    {habits.map(h => (
+                        <div key={h.id} className="depth-panel p-4 h-48 flex flex-col justify-between">
+                            <span className="text-[10px] font-black uppercase tracking-widest border-b border-black" style={{color: h.col}}>{h.label}</span>
+                            <div className="h-24"><canvas id={`chart-${h.id}`}></canvas></div>
+                        </div>
+                    ))}
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
+                    <div className="depth-panel p-8 space-y-4 h-fit">
+                        <div className="text-xs font-black uppercase mb-4 border-b-2 border-black pb-2 italic">Entry: {selectedDate}</div>
+                        {habits.map(h => (
+                            <button key={h.id} className={`sci-toggle w-full ${logs[selectedDate]?.[h.id]?'active':''}`} 
+                                onClick={() => setLogs({...logs, [selectedDate]: {...(logs[selectedDate]||{}), [h.id]: !logs[selectedDate]?.[h.id]}})}>
+                                {h.label}
+                            </button>
+                        ))}
+                    </div>
+                    <div className="lg:col-span-2 depth-panel overflow-hidden">
+                        <CalendarView logs={logs} selected={selectedDate} onSelect={setSelectedDate} offset={offset} setOffset={setOffset} habits={habits} />
+                    </div>
+                </div>
+            </div>
+        );
+    };
+
+    // --- AUTH RENDER ---
+    if (!isAuth) {
+        return (
+            <div className="h-screen w-screen flex items-center justify-center bg-zinc-200">
+                <div className="depth-panel p-10 w-full max-w-md space-y-8 bg-white">
+                    <div className="text-center">
+                        <h1 className="text-3xl font-black italic uppercase tracking-tighter underline">Nebula_V20_Identity</h1>
+                        <p className="mono text-[10px] text-zinc-500 mt-2">{profile ? "USER_LOCKED" : "SYSTEM_INITIALIZATION"}</p>
+                    </div>
+                    {!profile ? (
+                        <div className="space-y-4">
+                            <input className="secure-input w-full" placeholder="PROFILE_HANDLE" value={loginName} onChange={e => setLoginName(e.target.value)} />
+                            <input type="password" className="secure-input w-full" placeholder="MASTER_PASSWORD" value={loginPass} onChange={e => setLoginPass(e.target.value)} />
+                            <button onClick={setupProfile} className="sci-toggle w-full">Initialize_Core</button>
+                        </div>
+                    ) : (
+                        <div className="space-y-4">
+                            <div className="text-center font-black uppercase text-xl p-4 border-2 border-black bg-zinc-50">USER: {profile.name}</div>
+                            <input type="password" className="secure-input w-full" placeholder="PASS_KEY" autoFocus value={loginPass} onChange={e => setLoginPass(e.target.value)} onKeyUp={e => e.key === 'Enter' && handleLogin()} />
+                            <button onClick={handleLogin} className="sci-toggle w-full">Access_Data</button>
+                        </div>
+                    )}
+                </div>
+            </div>
+        );
+    }
+
+    return (
+        <div className="max-w-[1600px] mx-auto p-8 space-y-8">
+            <nav className="flex items-center gap-6 border-b-4 border-black pb-4">
+                <div className="text-xl font-black italic uppercase tracking-tighter">NEBULA // {profile.name}</div>
+                <button onClick={() => setView('DASHBOARD')} className={`nav-btn ${view==='DASHBOARD'?'active':''}`}>Dashboard</button>
+                <button onClick={() => setView('SETTINGS')} className={`nav-btn ${view==='SETTINGS'?'active':''}`}>System_Menu</button>
+                <button onClick={() => setIsAuth(false)} className="ml-auto text-xs font-black uppercase hover:text-red-600 underline">[ LOCK_PROFILE ]</button>
+            </nav>
+
+            {view === 'DASHBOARD' ? <Dashboard /> : (
+                <div className="max-w-4xl mx-auto space-y-10 pb-20">
+                    <div className="depth-panel p-8 space-y-6">
+                        <h2 className="text-2xl font-black italic uppercase border-b-4 border-black pb-2">Habit_Manager</h2>
+                        <div className="space-y-3">
+                            {habits.map(h => (
+                                <div key={h.id} className="flex justify-between items-center border-2 border-black p-4 bg-zinc-50 shadow-[4px_4px_0_#000]">
+                                    <div className="flex items-center gap-4">
+                                        <div className="w-5 h-5 border-2 border-black" style={{background: h.col}}></div>
+                                        <span className="font-black uppercase">{h.label}</span>
+                                    </div>
+                                    <button onClick={() => setHabits(habits.filter(x => x.id !== h.id))} className="text-red-600 font-black hover:underline">[ REMOVE ]</button>
+                                </div>
+                            ))}
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t-2 border-black">
+                            <input className="border-2 border-black p-3 font-bold uppercase text-sm md:col-span-1" placeholder="NAME" value={newHabit.label} onChange={e => setNewHabit({...newHabit, label: e.target.value})} />
+                            <input type="color" className="w-full h-12 border-2 border-black cursor-pointer" value={newHabit.col} onChange={e => setNewHabit({...newHabit, col: e.target.value})} />
+                            <button onClick={addHabit} className="range-btn h-12 bg-black text-white">ADD_SIGNAL</button>
+                        </div>
+                    </div>
+
+                    <div className="depth-panel p-8 space-y-6">
+                        <h2 className="text-2xl font-black italic uppercase border-b-4 border-black pb-2">Data_Logistics</h2>
+                        <div className="grid grid-cols-2 gap-6">
+                            <button onClick={exportData} className="sci-toggle text-sm">EXPORT_DATA (.JSON)</button>
+                            <div className="relative">
+                                <input type="file" onChange={importData} className="absolute inset-0 opacity-0 cursor-pointer" />
+                                <button className="sci-toggle w-full text-sm">IMPORT_DATA</button>
+                            </div>
+                        </div>
+                        <button onClick={() => {if(confirm('WIPE ALL DATA?')) {localStorage.clear(); window.location.reload();}}} className="w-full text-[10px] font-black text-red-500 uppercase mt-4 hover:underline">!! Factory_Reset_System !!</button>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+};
+
+const CalendarView = ({ logs, selected, onSelect, offset, setOffset, habits }) => {
+    const base = new Date();
+    const date = new Date(base.getFullYear(), base.getMonth() + offset, 1);
+    const cells = [];
+    const first = new Date(date.getFullYear(), date.getMonth(), 1).getDay();
+    const days = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+    for (let i=0;i<first;i++) cells.push(<div key={`e-${i}`} className="bg-zinc-200 border-r border-b border-black" />);
+    for (let i=1;i<=days;i++) {
+        const d = `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(i).padStart(2,"0")}`;
+        const l = logs[d] || {};
+        cells.push(
+            <div key={d} className={`cal-cell ${selected===d?'selected':''}`} onClick={()=>onSelect(d)}>
+                <b className="text-lg">{i}</b>
+                <div className="flex flex-wrap gap-1 mt-auto">
+                    {habits.map(h => (
+                        <div key={h.id} className="w-2 h-2 border border-black" style={{background: l[h.id] ? h.col : 'transparent'}}></div>
+                    ))}
+                </div>
+            </div>
+        );
+    }
+    return (
+        <div className="flex flex-col h-full">
+            <div className="bg-black text-white p-4 flex justify-between items-center px-10">
+                <button onClick={()=>setOffset(o=>o-1)}>◀</button>
+                <b className="text-xl uppercase tracking-widest">{date.toLocaleString("default",{month:"long",year:"numeric"})}</b>
+                <button onClick={()=>setOffset(o=>o+1)}>▶</button>
+            </div>
+            <div className="cal-grid flex-1">{cells}</div>
+        </div>
+    );
+};
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
